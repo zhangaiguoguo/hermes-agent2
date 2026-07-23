@@ -149,7 +149,6 @@ export function useGatewayBoot({
         await desktop.revalidateConnection?.().catch(() => undefined)
 
         const conn = await desktop.getConnection($activeGatewayProfile.get())
-
         if (cancelled) {
           return
         }
@@ -447,6 +446,7 @@ export function useGatewayBoot({
     async function boot() {
       try {
         const conn = await desktop.getConnection()
+        console.log(conn)
 
         if (cancelled) {
           return

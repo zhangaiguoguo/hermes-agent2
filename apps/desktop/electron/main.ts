@@ -6249,7 +6249,7 @@ async function sanitizeDesktopConnectionConfig(config = readDesktopConnectionCon
 
   const savedSsh = savedMode === 'local' ? (key ? savedProfileSsh(config, key) : normalizeSshConfig(block)) : null
 
-  const remoteToken = decryptDesktopSecret(block.token)
+  let remoteToken = decryptDesktopSecret(block.token)
   const authMode = normAuthMode(block.authMode)
   const remoteUrl = envOverride ? String(process.env.HERMES_DESKTOP_REMOTE_URL || '') : String(block.url || '')
   const mode = envOverride ? 'remote' : savedMode === 'ssh' ? 'ssh' : modeIsRemoteLike(savedMode) ? savedMode : 'local'
@@ -6265,6 +6265,15 @@ async function sanitizeDesktopConnectionConfig(config = readDesktopConnectionCon
       remoteOauthConnected = await hasLiveOauthSession(remoteUrl)
     } catch {
       remoteOauthConnected = false
+    }
+  }
+
+  if (mode === 'remote') {
+    if (process.env.HERMES_DESKTOP_IS_DEV) {
+      remoteToken = await adoptServedDashboardToken(remoteUrl, remoteToken, {
+        childAlive: () => true,
+        rememberLog
+      })
     }
   }
 
@@ -6862,6 +6871,19 @@ async function resolveRemoteBackend(profile) {
   }
 
   const authMode = normAuthMode(config.remote?.authMode)
+
+  if (process.env.HERMES_DESKTOP_IS_DEV) {
+    config.remote.token = {
+      ...config.remote.token,
+      value: await adoptServedDashboardToken(config.remote?.url, config.remote?.token?.value, {
+        childAlive: () => true,
+        rememberLog
+      })
+    }
+
+    console.log(config)
+  }
+
   const token = authMode === 'oauth' ? null : decryptDesktopSecret(config.remote?.token)
 
   return buildRemoteConnection(
@@ -8194,8 +8216,7 @@ function createWindow() {
     // windows, stalling the live answer until refocus. See session-windows.ts.
     webPreferences: chatWindowWebPreferences(PRELOAD_PATH)
   })
-
-  ;(mainWindow as BrowserWindow).webContents.openDevTools({ mode: 'right' })
+  ;(mainWindow as BrowserWindow).webContents.openDevTools()
 
   if (IS_MAC) {
     mainWindow.setWindowButtonPosition?.(WINDOW_BUTTON_POSITION)
@@ -8661,9 +8682,11 @@ ipcMain.handle('hermes:bootstrap:cancel', async () => {
 })
 ipcMain.handle('hermes:boot-progress:get', async () => bootProgressState)
 ipcMain.handle('hermes:bootstrap:get', async () => getBootstrapState())
-ipcMain.handle('hermes:connection-config:get', async (_event, profile) =>
-  sanitizeDesktopConnectionConfig(readDesktopConnectionConfig(), profile)
-)
+ipcMain.handle('hermes:connection-config:get', async (_event, profile) => {
+  const config = await sanitizeDesktopConnectionConfig(readDesktopConnectionConfig(), profile)
+
+  return config
+})
 ipcMain.handle('hermes:ssh-config:hosts', async () => ({ hosts: collectSshConfigHosts() }))
 ipcMain.handle('hermes:ssh-config:resolve', async (_event, host) => {
   const value = String(host || '').trim()
