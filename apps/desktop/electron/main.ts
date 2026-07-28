@@ -3891,7 +3891,7 @@ function fetchJson(url, token, options: any = {}) {
 
     req.on('error', reject)
     req.setTimeout(timeoutMs, () => {
-      req.destroy(new Error(`Timed out connecting to Hermes backend after ${timeoutMs}ms`))
+      req.destroy(new Error(`Timed out connecting to Hermes backend after ${timeoutMs}ms using ${url}`))
     })
 
     if (body) {
@@ -6826,7 +6826,6 @@ async function resolveRemoteBackend(profile) {
 
   if (override) {
     const token = override.authMode === 'oauth' ? null : decryptDesktopSecret(override.token)
-
     return buildRemoteConnection(
       override.url,
       override.authMode,
@@ -6839,14 +6838,23 @@ async function resolveRemoteBackend(profile) {
 
   // 2. Env override (global, token-auth only).
   const rawEnvUrl = process.env.HERMES_DESKTOP_REMOTE_URL
-  const rawEnvToken = process.env.HERMES_DESKTOP_REMOTE_TOKEN
+  let rawEnvToken = process.env.HERMES_DESKTOP_REMOTE_TOKEN
 
   if (rawEnvUrl) {
     if (!rawEnvToken) {
-      throw new Error(
-        'HERMES_DESKTOP_REMOTE_URL is set but HERMES_DESKTOP_REMOTE_TOKEN is not. ' +
-          'Both must be provided to connect to a remote Hermes backend.'
-      )
+      if (process.env.HERMES_DESKTOP_IS_DEV) {
+        rawEnvToken = await adoptServedDashboardToken(rawEnvUrl, rawEnvToken, {
+          childAlive: () => true,
+          rememberLog
+        })
+      }
+
+      if (!rawEnvToken) {
+        throw new Error(
+          'HERMES_DESKTOP_REMOTE_URL is set but HERMES_DESKTOP_REMOTE_TOKEN is not. ' +
+            'Both must be provided to connect to a remote Hermes backend.'
+        )
+      }
     }
 
     return buildRemoteConnection(rawEnvUrl, 'token', rawEnvToken, 'env')
@@ -6880,8 +6888,6 @@ async function resolveRemoteBackend(profile) {
         rememberLog
       })
     }
-
-    console.log(config)
   }
 
   const token = authMode === 'oauth' ? null : decryptDesktopSecret(config.remote?.token)

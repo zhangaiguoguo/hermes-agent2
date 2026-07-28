@@ -108,7 +108,6 @@ export class JsonRpcGatewayClient {
       if (this.socket !== socket) {
         return
       }
-
       this.handleMessage(message.data)
     })
 
@@ -325,7 +324,7 @@ export class JsonRpcGatewayClient {
     } catch {
       return
     }
-
+    
     if (frame.id !== undefined && frame.id !== null) {
       const call = this.pending.get(frame.id)
 
